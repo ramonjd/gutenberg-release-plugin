@@ -14,15 +14,23 @@ Goal: ship stable, publish the post, hand off.
    > I'll share the GitHub release, WordPress.org plugin link, and "What's new" post once the release is published.
    ```
 3. **Trigger the stable `Build Gutenberg Plugin Zip`.** Always ask first — this is the public release, never auto-run. Post back the run URL.
-4. **Curate the draft release notes, then publish the release.** The draft combines the published RC changelogs plus anything cherry-picked since — delete the RC version headers (informational only) and move post-RC1 entries into the right sections. If RC1's changelog was fully curated before *it* was published, this is quick. The user presses "Publish release" ("Set as the latest release" is pre-selected for stable — leave the checkboxes alone).
-5. **Approve the wp.org upload.** Publishing the release triggers the `Update Changelog and upload Gutenberg plugin to WordPress.org plugin repo` workflow, which needs approval from a Gutenberg Release, Gutenberg Core, or WordPress Core team member — the user can approve it themselves if they're on one of those teams, otherwise draft the `#core-editor` ask. Once it completes, confirm the new version appears on https://wordpress.org/plugins/gutenberg/ (may lag a little).
-   - **If the wp.org upload workflow fails after the GitHub release is published**, diagnose before rerunning. Check whether the SVN commit already landed:
+4. **Curate the draft release notes, then publish the release.** The draft combines the published RC changelogs plus anything cherry-picked since — delete the RC version headers (informational only) and move post-RC1 entries into the right sections. If RC1's changelog was fully curated before *it* was published, this is quick. The user presses "Publish release" (the "Release label" option is already set to "Latest" for stable; leave it).
+5. **Approve the wp.org upload.** Publishing the release triggers the `Update Changelog and upload Gutenberg plugin to WordPress.org plugin repo` workflow, which needs approval from a Gutenberg Release, Gutenberg Core, or WordPress Core team member — the user can approve it themselves if they're on one of those teams, otherwise draft the `#core-editor` ask. On success the job summary reads `Verified SVN release X.Y.0 at revision N`.
+   - **Confirm the release on WordPress.org.** Once the workflow succeeds, someone must approve the release at https://wordpress.org/plugins/developers/releases/. If the user can't, draft the `#core-editor` ask. Then confirm the new version appears on https://wordpress.org/plugins/gutenberg/ (may lag a little).
+   - **If the wp.org upload workflow fails after the GitHub release is published**, read the error before rerunning. The publish step lists `tags/` to see whether `tags/X.Y.0` exists, commits, treats a failed commit response as a warning, then compares the SVN tree with the release for up to 15 minutes. It never rewrites an existing tag; a rerun only verifies it.
+     - `Could not read SVN tags … No publication was attempted.` → SVN access problem; rerunning is safe once access works.
+     - `Could not verify SVN release X.Y.0 within 900 seconds.` → the commit may or may not have landed. Check before anything else:
+       ```bash
+       curl -sI https://downloads.wordpress.org/plugin/gutenberg.X.Y.0.zip | head -1
+       curl -sI https://plugins.svn.wordpress.org/gutenberg/tags/X.Y.0/ | head -1
+       curl -s https://plugins.svn.wordpress.org/gutenberg/trunk/readme.txt | grep -i "Stable tag"
+       ```
+       Use the logged file differences to see what is wrong; matching version headers alone don't prove a complete upload. A rerun can also fail verification if its regenerated changelog differs from the one already published.
+   - **If SVN `trunk` already has `Stable tag: X.Y.0` but `tags/X.Y.0` is missing**, an authorized committer copies trunk to the tag on the server (from the official troubleshooting doc):
      ```bash
-     curl -sI https://downloads.wordpress.org/plugin/gutenberg.X.Y.0.zip | head -1
-     curl -sI https://plugins.svn.wordpress.org/gutenberg/tags/X.Y.0/ | head -1
-     curl -s https://plugins.svn.wordpress.org/gutenberg/trunk/readme.txt | grep -i "Stable tag"
+     svn copy https://plugins.svn.wordpress.org/gutenberg/trunk https://plugins.svn.wordpress.org/gutenberg/tags/X.Y.0 \
+       -m "Tagging version X.Y.0" --no-auth-cache --username <wporg-svn-committer-username>
      ```
-     If the workflow failed while checking whether the SVN tag exists, inspect `.github/workflows/upload-release-to-plugin-repo.yml` before falling back to manual SVN. The expected behavior is that a missing tag is treated as `exists=false`; WP.org SVN may report that as `E160013`, `W160013`, `E200009`, or `non-existent`.
    - **If the SVN tag and ZIP are missing**, ask a person with Gutenberg plugin SVN commit access to manually create trunk + tag from the GitHub release artifact. Do not commit `trunk` alone; `Stable tag: X.Y.0` must not point at a missing tag.
    - **Manual SVN publish for an authorized committer**:
      ```bash
@@ -54,10 +62,7 @@ Goal: ship stable, publish the post, hand off.
      sed -i.bak "s/$STABLE_TAG_PLACEHOLDER/Stable tag: $VERSION/g" "$TRUNK/readme.txt" && rm "$TRUNK/readme.txt.bak"
 
      # Mirror the workflow: add new files and remove tracked files the release no longer contains.
-     svn status "$TRUNK" | awk '$1 == "?" { print $2 }' > "$WORK/new-svn-paths.txt"
-     if [ -s "$WORK/new-svn-paths.txt" ]; then
-       xargs svn add < "$WORK/new-svn-paths.txt"
-     fi
+     svn add --force "$TRUNK"
      svn status "$TRUNK" | awk '$1 == "!" { print $2 }' > "$WORK/missing-svn-paths.txt"
      if [ -s "$WORK/missing-svn-paths.txt" ]; then
        xargs svn rm < "$WORK/missing-svn-paths.txt"
