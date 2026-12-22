@@ -5,7 +5,12 @@
 Goal: collect backport PRs, cut RC2 if needed.
 
 1. **List merged PRs labeled `Backport to Gutenberg RC`** since RC1 (read-only `gh pr list`).
-2. **Cherry-pick.** Once PR #78879 (auto cherry-pick CI) is merged, this happens automatically on label — skip this step. Until then, ask to run:
+2. **Cherry-pick.** Once PR #78879 (auto cherry-pick CI) is merged, this happens automatically on label — skip this step. Until then, the script picks onto the branch that is checked out, so run it from a clean `release/X.Y` checkout. It needs `gh` 2.73.0 or newer. Preview first; the dry run picks locally, then resets the branch and skips the push, comments and label removal:
+   ```bash
+   git checkout release/X.Y
+   npm run other:cherry-pick -- --dry-run "Backport to Gutenberg RC"
+   ```
+   Show the would-be picks and failures, then ask to run it for real:
    ```bash
    npm run other:cherry-pick "Backport to Gutenberg RC"
    ```
